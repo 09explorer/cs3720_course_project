@@ -6,10 +6,10 @@ import FieldBackdrop from '../components/FieldBackdrop';
 import ScreenContainer from '../components/ScreenContainer';
 import { colors, fontSize, radius, spacing } from '../constants/theme';
 
-// Screen 1: title, welcome message, navigation, team and course info.
-// All text is hardcoded here. Edit it directly.
+import { useAuth } from '../services/AuthContext';
 export default function HomeScreen() {
   const router = useRouter();
+  const { user } = useAuth();
 
   return (
     <ScreenContainer>
@@ -21,7 +21,7 @@ export default function HomeScreen() {
           </View>
           <Text style={styles.title}>VEX Autonomous Path Planner</Text>
           <Text style={styles.welcome}>
-            Welcome! Plan your robot's autonomous route and see where it will go before you ever run it.
+            Welcome, {user.name}! Plan your robot's autonomous route and see where it will go before you ever run it.
           </Text>
         </View>
 

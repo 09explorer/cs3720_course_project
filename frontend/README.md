@@ -1,34 +1,30 @@
-# GENERIC NAME - VEX Autonomous Route Planner (UI base)
+# VEX Autonomous Path Planner
 
-Expo SDK 58, JavaScript, React Native, Expo Router. UI placeholders only,
-ready to be wired to a FastAPI backend.
+An Expo SDK 58 app with account registration, login, and private saved paths.
 
-## Setup
-```bash
-npm install
-# Let Expo pick the SDK 58-compatible versions of everything:
-npx expo install react react-dom react-native expo-router react-native-safe-area-context \
-  react-native-screens react-native-svg expo-linking expo-constants expo-status-bar @expo/vector-icons
-cp .env.example .env
-npx expo start
-```
-SDK 58 Expo Go only supports SDK 58. If the store version isn't available on your
-device yet, use a development build (`npx expo run:android` / `run:ios`).
+## Run locally
 
-## Structure
-- `app/`         Expo Router route files (one line each, re-export a screen)
-- `screens/`     Home, Planner (editor), Import (data list), Feedback (form), Settings
-- `components/`  AppButton, TopNavBar, FieldCanvas, PointTabs, PointEditor, RouteCard, FormField, StatusMessage ...
-- `services/api.js`  ALL network calls (the only file that touches the backend)
-- `hooks/`, `utils/`, `constants/`, `assets/` (images + `data/routes.json` sample data)
+1. Start the [FastAPI backend](../backend/README.md). For a physical device or
+   Android emulator, bind the server with `uvicorn main:app --host 0.0.0.0 --port 8000`
+   from the backend directory with its virtual environment active.
+2. With Node.js 24, install and configure the app from `frontend/`.
 
-## Wiring to the backend
-1. Set `EXPO_PUBLIC_USE_MOCK_DATA=false` and `EXPO_PUBLIC_API_URL` in `.env`.
-2. Start your FastAPI server with `--host 0.0.0.0` so devices on your network can reach it.
-3. Settings screen -> "Test connection".
-4. Search for `WIRING POINT` in `screens/PlannerScreen.js` for where route processing plugs in.
-5. `components/FieldCanvas.js` is a blank placeholder; draw the planning grid there.
+   ```sh
+   npm ci
+   cp .env.example .env
+   ```
 
-Endpoints: `GET /health`, `GET /routes?q=&sort=`, `GET /routes/{id}`, `POST /routes`, `POST /feedback`.
-Route shape: `{ id, name, team, updatedAt, thumbnailUrl, points: [{ id, label, x, y, h }] }`
-(inches from field center, +Y up; H in degrees, 0 = up, clockwise).
+3. Set `EXPO_PUBLIC_API_URL` in `.env` to the backend base URL. Use
+   `http://localhost:8000` in the iOS Simulator, `http://10.0.2.2:8000` in the
+   Android Emulator, your computer's LAN address on a physical device, or the
+   deployed HTTPS URL. Restart Expo after changing the URL.
+4. Run `npx expo start` and open the app in an SDK 58-compatible client.
+
+Create an account, open **New Route**, add points, and use the save icon.
+**Import Route** lists paths for the signed-in account and lets you reopen or
+delete them. Saving an opened path updates it. **Settings** shows the current
+account and lets you log out. Native sessions persist in SecureStore. Paths
+previously saved only on the device stay in the original local storage.
+
+The web build requires `react-native-web`. Web sessions are held in memory
+and end when the page reloads.
