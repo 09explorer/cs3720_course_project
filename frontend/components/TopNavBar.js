@@ -8,15 +8,14 @@ import SavePathModal from "./SavePathModal";
 // The pill-shaped icon bar from the editor mockup: Home, Import, Save, Settings, Back.
 // Each icon navigates by default. Pass onHome / onImport / onSettings / onBack
 // to override (e.g. to confirm unsaved changes before leaving the planner).
-// Pass `points` ([{ id, label, x, y, h }]) to show the Save button, which opens
-// a popup that stores the route in AsyncStorage. Screens that don't pass
-// `points` get the original four icons.
 export default function TopNavBar({
   onHome,
   onImport,
   onSettings,
   onBack,
   points,
+  savedPath,
+  onSaved,
 }) {
   const router = useRouter();
   const [saveOpen, setSaveOpen] = useState(false);
@@ -79,9 +78,8 @@ export default function TopNavBar({
           </Pressable>
         ))}
       </View>
-      {/* Mounted only while open so every popup starts with empty fields. */}
       {saveOpen && (
-        <SavePathModal points={points} onClose={() => setSaveOpen(false)} />
+        <SavePathModal points={points} savedPath={savedPath} onSaved={onSaved} onClose={() => setSaveOpen(false)} />
       )}
     </>
   );

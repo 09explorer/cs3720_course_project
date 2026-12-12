@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   FlatList,
   Pressable,
@@ -14,49 +14,37 @@ import ScreenContainer from "../components/ScreenContainer";
 import StatusMessage from "../components/StatusMessage";
 import TopNavBar from "../components/TopNavBar";
 import { colors, fontSize, radius, spacing } from "../constants/theme";
-import { deletePath, getPaths } from "../services/pathStorage";
+import { useAuth } from "../services/AuthContext";
+import usePendingMessage from "../hooks/usePendingMessage";
 
 const DANGER = colors.danger ?? "#E5484D";
 
-// Screen 2: saved routes loaded from AsyncStorage, shown in a FlatList with
-// search, plus loading, error and empty states.
 export default function ImportScreen() {
   const router = useRouter();
   const [routes, setRoutes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [search, setSearch] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const deleteInFlight = useRef(false);
+  const { paths } = useAuth();
+  const pending = usePendingMessage(loading || deleting, deleting ? "Deleting route…" : "Loading routes…");
 
-  const loadRoutes = async () => {
+  const loadRoutes = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const paths = await getPaths();
-      // Map the stored format onto the route shape the screen and RouteCard use.
-      // Path names are unique, so the name doubles as the id.
-      const mapped = paths
-        .map((p) => ({
-          id: p["Path Name"],
-          name: p["Path Name"],
-          team: p["Team number"],
-          lastEdit: p["Last Edit"],
-          points: p.Points,
-        }))
-        .sort((a, b) => b.lastEdit - a.lastEdit); // most recently edited first
-      setRoutes(mapped);
+      setRoutes(await paths.listPaths());
     } catch (err) {
       setError(err.message);
     } finally {
       setLoading(false);
     }
-  };
+  }, [paths]);
 
-  // Reload every time the screen is focused so newly saved paths show up.
-  useFocusEffect(
-    useCallback(() => {
-      loadRoutes();
-    }, []),
-  );
+  useFocusEffect(useCallback(() => {
+    loadRoutes();
+  }, [loadRoutes]));
 
   // Filter by route name or team number.
   const query = search.trim().toLowerCase();
@@ -73,11 +61,17 @@ export default function ImportScreen() {
     });
 
   const handleDelete = async (route) => {
+    if (deleteInFlight.current) return;
+    deleteInFlight.current = true;
+    setDeleting(true);
     try {
-      await deletePath(route.name);
+      await paths.deletePath(route.id);
       setRoutes((prev) => prev.filter((r) => r.id !== route.id));
     } catch (err) {
       setError(err.message);
+    } finally {
+      deleteInFlight.current = false;
+      setDeleting(false);
     }
   };
 
@@ -98,9 +92,9 @@ export default function ImportScreen() {
         />
       </View>
 
-      {loading ? (
+      {pending ? (
         <View style={styles.padded}>
-          <StatusMessage type="loading" message="Loading routes..." />
+          <StatusMessage type="loading" message={pending} />
         </View>
       ) : error ? (
         <View style={styles.padded}>

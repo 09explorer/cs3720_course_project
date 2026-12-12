@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import {
   KeyboardAvoidingView,
   Platform,
-  ScrollView,
   StyleSheet,
   View,
 } from "react-native";
@@ -14,7 +13,8 @@ import ScreenContainer from "../components/ScreenContainer";
 import StatusMessage from "../components/StatusMessage";
 import TopNavBar from "../components/TopNavBar";
 import { spacing } from "../constants/theme";
-import { getPathByName } from '../services/pathStorage';
+import { useAuth } from "../services/AuthContext";
+import usePendingMessage from "../hooks/usePendingMessage";
 import { createPoint, fromApiPoints } from "../utils/points";
 
 // Route editor. Opened empty by "New Route", or with ?routeId=... from Import.
@@ -25,28 +25,29 @@ export default function PlannerScreen() {
   const { routeId } = useLocalSearchParams();
   const [points, setPoints] = useState([]); // [{ id, label, x, y, h }] (strings)
   const [selectedId, setSelectedId] = useState(null);
+  const { paths } = useAuth();
+  const [savedPath, setSavedPath] = useState(null);
+  const [loadedId, setLoadedId] = useState(null);
   const [error, setError] = useState(null);
+  const [attempt, setAttempt] = useState(0);
+  const loading = !!routeId && loadedId !== routeId && !error;
+  const pending = usePendingMessage(loading, "Loading route…");
 
- // replaces the existing import of getRoute
-useEffect(() => {
-  if (!routeId) return;
-  (async () => {
-    try {
-      const path = await getPathByName(routeId);
-      if (!path) throw new Error('That path could not be found.');
-      const loaded = path.Points; // already in { id, label, x, y, h } form
+  useEffect(() => {
+    if (!routeId) return;
+    let active = true;
+    paths.getPath(routeId).then((path) => {
+      if (!active) return;
+      const loaded = fromApiPoints(path.points);
+      setSavedPath(path);
       setPoints(loaded);
       setSelectedId(loaded[0]?.id ?? null);
-    } catch (err) {
-      setError(err.message);
-    }
-  })();
-}, [routeId]);
-
-  // WIRING POINT: runs whenever points change. Send them to the backend here.
-  useEffect(() => {
-    // processPoints(points);
-  }, [points]);
+      setLoadedId(routeId);
+    }).catch((err) => {
+      if (active) setError(err.message);
+    });
+    return () => { active = false; };
+  }, [routeId, paths, attempt]);
 
   const selectedPoint = points.find((p) => p.id === selectedId);
 
@@ -89,6 +90,24 @@ useEffect(() => {
     );
   };
 
+  if (pending || error) {
+    return (
+      <ScreenContainer>
+        <View style={styles.content}>
+          <TopNavBar />
+          {pending ? (
+            <StatusMessage type="loading" message={pending} />
+          ) : (
+            <StatusMessage type="error" message={error} actionLabel="Try again" onAction={() => {
+              setError(null);
+              setAttempt((previous) => previous + 1);
+            }} />
+          )}
+        </View>
+      </ScreenContainer>
+    );
+  }
+
   return (
     <ScreenContainer>
       <KeyboardAvoidingView
@@ -99,8 +118,7 @@ useEffect(() => {
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
         >
-          <TopNavBar points={points} />
-          {error && <StatusMessage type="error" message={error} />}
+          <TopNavBar points={points} savedPath={savedPath} onSaved={setSavedPath} />
           <FieldCanvas
             points={points}
             selectedId={selectedId}

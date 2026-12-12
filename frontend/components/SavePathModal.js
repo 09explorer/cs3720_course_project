@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
@@ -10,63 +10,69 @@ import {
   View,
 } from 'react-native';
 import { colors, fontSize, radius, spacing } from '../constants/theme';
-import { pathExists, savePath } from '../services/pathStorage';
+import StatusMessage from './StatusMessage';
+import usePendingMessage from '../hooks/usePendingMessage';
+import { useAuth } from '../services/AuthContext';
 
 const DANGER = colors.danger ?? '#E5484D';
 
-// Popup that asks for a path name and team number, then saves the route.
-// Step 1 ("form"): name + team fields with Save / Cancel.
-// Step 2 ("confirm"): shown only if the name is already taken.
-// Props:
-//  - points:   [{ id, label, x, y, h }] to save
-//  - onClose:  () => void  called after saving or when cancelled
-export default function SavePathModal({ points, onClose }) {
-  const [name, setName] = useState('');
-  const [team, setTeam] = useState('');
-  const [step, setStep] = useState('form'); // 'form' | 'confirm'
+export default function SavePathModal({ points, savedPath, onSaved, onClose }) {
+  const { paths } = useAuth();
+  const [name, setName] = useState(savedPath?.name ?? '');
+  const [team, setTeam] = useState(savedPath?.team ?? '');
+  const [overwrite, setOverwrite] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
-
-  const write = async () => {
-    setBusy(true);
-    try {
-      await savePath({ name, team, points });
-      onClose();
-    } catch {
-      setError('Could not save the path. Please try again.');
-      setStep('form');
-      setBusy(false);
-    }
-  };
+  const submitting = useRef(false);
+  const pending = usePendingMessage(busy, 'Saving path…');
 
   const handleSave = async () => {
-    if (name.trim() === '') {
-      setError('Path name is required.');
+    if (submitting.current) return;
+    const trimmedName = name.trim();
+    const trimmedTeam = team.trim();
+    if (!trimmedName || [...trimmedName].length > 100) {
+      setError('Path name must be 1–100 characters.');
       return;
     }
+    if ([...trimmedTeam].length > 100 || points.length > 200) {
+      setError('Use a team number of at most 100 characters and no more than 200 points.');
+      return;
+    }
+
+    submitting.current = true;
     setError(null);
     setBusy(true);
     try {
-      if (await pathExists(name)) {
-        setStep('confirm');
-        setBusy(false);
-      } else {
-        await write();
+      if (!overwrite && trimmedName !== savedPath?.name) {
+        const existing = (await paths.listPaths()).find((path) =>
+          path.name === trimmedName && path.id !== savedPath?.id);
+        if (existing) {
+          setOverwrite(existing);
+          return;
+        }
       }
-    } catch {
-      setError('Could not save the path. Please try again.');
+      const body = { name: trimmedName, team: trimmedTeam, points };
+      const id = overwrite?.id ?? savedPath?.id;
+      const saved = id ? await paths.updatePath(id, body) : await paths.createPath(body);
+      onSaved(saved);
+      onClose();
+    } catch (err) {
+      setError(err.message);
+      setOverwrite(null);
+    } finally {
+      submitting.current = false;
       setBusy(false);
     }
   };
 
   return (
-    <Modal transparent animationType="fade" visible onRequestClose={onClose}>
+    <Modal transparent animationType="fade" visible onRequestClose={() => { if (!busy) onClose(); }}>
       <KeyboardAvoidingView
         style={styles.backdrop}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <View style={styles.card}>
-          {step === 'form' ? (
+          {!overwrite ? (
             <>
               <Text style={styles.title}>Save path</Text>
 
@@ -80,6 +86,7 @@ export default function SavePathModal({ points, onClose }) {
                 }}
                 placeholder="e.g. Auto left side"
                 placeholderTextColor={colors.textMuted}
+                editable={!busy}
                 autoFocus
                 style={[styles.input, error && styles.inputError]}
               />
@@ -90,6 +97,7 @@ export default function SavePathModal({ points, onClose }) {
                 accessibilityLabel="Team number"
                 value={team}
                 onChangeText={setTeam}
+                editable={!busy}
                 placeholder="e.g. 12345"
                 placeholderTextColor={colors.textMuted}
                 style={styles.input}
@@ -123,7 +131,7 @@ export default function SavePathModal({ points, onClose }) {
               <View style={styles.buttons}>
                 <Pressable
                   accessibilityRole="button"
-                  onPress={() => setStep('form')}
+                  onPress={() => setOverwrite(null)}
                   disabled={busy}
                   style={[styles.button, styles.cancelButton]}
                 >
@@ -131,7 +139,7 @@ export default function SavePathModal({ points, onClose }) {
                 </Pressable>
                 <Pressable
                   accessibilityRole="button"
-                  onPress={write}
+                  onPress={handleSave}
                   disabled={busy}
                   style={[styles.button, styles.saveButton, busy && styles.disabled]}
                 >
@@ -140,6 +148,7 @@ export default function SavePathModal({ points, onClose }) {
               </View>
             </>
           )}
+          {pending && <StatusMessage type="loading" message={pending} />}
         </View>
       </KeyboardAvoidingView>
     </Modal>
